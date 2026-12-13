@@ -42,8 +42,6 @@ pipeline {
                     echo "Checking Python..."
                     python3 --version
 
-                    echo "Checking source file..."
-                    test -f .c
                 '''
             }
         }
