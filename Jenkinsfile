@@ -9,7 +9,7 @@ pipeline {
 
     environment {
         REPO_URL = 'https://github.com/naga0317/jenkins_practice.git'
-        APP_PORT = '9090'
+        APP_PORT = '9095'
     }
 
     stages {
@@ -54,7 +54,7 @@ pipeline {
 import socket
 s = socket.socket()
 s.settimeout(1)
-result = s.connect_ex(('127.0.0.1', 9090))
+result = s.connect_ex(('127.0.0.1', 9095))
 s.close()
 raise SystemExit(1 if result == 0 else 0)
 "
@@ -72,7 +72,7 @@ raise SystemExit(1 if result == 0 else 0)
 import socket
 s = socket.socket()
 s.settimeout(1)
-result = s.connect_ex(('127.0.0.1', 9090))
+result = s.connect_ex(('127.0.0.1', 9095))
 s.close()
 raise SystemExit(0 if result == 0 else 1)
 "; then
@@ -97,7 +97,7 @@ import socket
 
 def test_calculator(a, b, expected):
     with socket.create_connection(
-        ("127.0.0.1", 9090), timeout=5
+        ("127.0.0.1", 9095), timeout=5
     ) as s:
 
         s.settimeout(5)
