@@ -10,8 +10,8 @@ pipeline {
     environment {
         REPO_URL = 'https://github.com/naga0317/jenkins_practice.git'
         APP_PORT = '9096'
-        APP_NAME = 'server'
-        PID_FILE = 'server.pid'
+        APP_NAME = 'main'
+        PID_FILE = 'main.pid'
     }
 
     stages {
@@ -58,7 +58,7 @@ pipeline {
                     set -eu
 
                     gcc -Wall -Wextra -Werror -g \
-                        main.c -o server -pthread
+                        main.c -o main -pthread
 
                     echo "Build successful"
 
@@ -96,7 +96,7 @@ print(f"Port {port} is available")
 PY
 
                     # Start application in background
-                    ./server &
+                    ./main &
 
                     echo $! > "$PID_FILE"
 
