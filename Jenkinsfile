@@ -9,7 +9,7 @@ pipeline {
 
     environment {
         REPO_URL = 'https://github.com/naga0317/jenkins_practice.git'
-        APP_PORT = '8080'
+        APP_PORT = '9090'
         APP_NAME = ''
         APP_LOG = '.log'
         PID_FILE = '.pid'
@@ -74,7 +74,7 @@ pipeline {
                 sh '''
                     set -eu
 
-                    # Check whether port 8080 is already occupied
+                    # Check whether port 9090 is already occupied
                     if python3 -c "
 import socket
 s = socket.socket()
@@ -106,7 +106,7 @@ result = s.connect_ex(('127.0.0.1', 9090))
 s.close()
 raise SystemExit(0 if result == 0 else 1)
 "; then
-                            echo "TCP  is listening on port 8080"
+                            echo "TCP  is listening on port 9090"
                             exit 0
                         fi
 
