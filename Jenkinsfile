@@ -37,7 +37,7 @@ pipeline {
             steps {
                 sh '''
                     gcc -Wall -Wextra -Werror -g \
-                        server.c -o server -pthread
+                        main.c -o main -pthread
 
                     echo "Build successful"
                 '''
@@ -60,11 +60,11 @@ raise SystemExit(1 if result == 0 else 0)
 "
 
                     # Start application in background
-                    ./server &
+                    ./main &
 
-                    echo $! > server.pid
+                    echo $! > main.pid
 
-                    echo "Server PID: $(cat server.pid)"
+                    echo "Server PID: $(cat main.pid)"
 
                     # Wait until server starts
                     for i in $(seq 1 15); do
