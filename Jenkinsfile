@@ -41,7 +41,13 @@ pipeline {
 
                     gcc --version
                     python3 --version
+
                     test -f main.c
+
+                    if ! command -v fuser >/dev/null 2>&1; then
+                        echo "fuser is not installed"
+                        exit 1
+                    fi
 
                     echo "Dependencies checked successfully"
                 '''
@@ -66,7 +72,7 @@ pipeline {
             }
         }
 
-        // 4. Check port and start application
+        // 4. Start application
         stage('Start Application') {
             steps {
                 echo "Starting TCP server on port ${APP_PORT}"
@@ -76,31 +82,29 @@ pipeline {
 
                     echo "Checking port $APP_PORT..."
 
-                    # Find existing processes using the port
+                    # Identify processes using the port
                     PIDS=$(sudo /usr/bin/fuser \
                         -n tcp "$APP_PORT" 2>/dev/null || true)
 
                     if [ -n "$PIDS" ]; then
 
-                        echo "Port $APP_PORT is already occupied"
-                        echo "Existing process IDs: $PIDS"
+                        echo "Port $APP_PORT is occupied"
+                        echo "Existing PIDs: $PIDS"
 
-                        # Terminate existing process
+                        # Terminate existing listeners
                         sudo /usr/bin/fuser \
                             -k -TERM -n tcp "$APP_PORT" || true
 
-                        # Wait for port to become free
+                        # Wait for termination
                         for i in $(seq 1 10); do
-
                             if ! sudo /usr/bin/fuser \
                                 -n tcp "$APP_PORT" >/dev/null 2>&1; then
                                 break
                             fi
-
                             sleep 1
                         done
 
-                        # Force kill if still occupied
+                        # Force termination if necessary
                         if sudo /usr/bin/fuser \
                             -n tcp "$APP_PORT" >/dev/null 2>&1; then
 
@@ -109,12 +113,11 @@ pipeline {
                             sudo /usr/bin/fuser \
                                 -k -KILL -n tcp "$APP_PORT"
                         fi
-
                     else
                         echo "Port $APP_PORT is available"
                     fi
 
-                    # Final port availability check
+                    # Verify port is free
                     if sudo /usr/bin/fuser \
                         -n tcp "$APP_PORT" >/dev/null 2>&1; then
 
@@ -125,7 +128,7 @@ pipeline {
                     echo "Port is free"
 
                     # Start application in background
-                    ./$APP_NAME &
+                    ./"$APP_NAME" &
 
                     echo $! > "$PID_FILE"
 
@@ -133,7 +136,7 @@ pipeline {
 
                     echo "Server PID: $PID"
 
-                    # Wait until server is ready
+                    # Wait until application is ready
                     for i in $(seq 1 15); do
 
                         if ! kill -0 "$PID" 2>/dev/null; then
@@ -143,13 +146,12 @@ pipeline {
 
                         if python3 -c "
 import socket
-s = socket.socket()
+s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
 s.settimeout(1)
 result = s.connect_ex(('127.0.0.1', 9096))
 s.close()
 raise SystemExit(0 if result == 0 else 1)
 "; then
-
                             echo "TCP server started successfully"
                             exit 0
                         fi
@@ -169,11 +171,14 @@ raise SystemExit(0 if result == 0 else 1)
                 echo 'Testing arithmetic operations'
 
                 sh '''
+                    set -eu
+
                     python3 - <<'PY'
 import socket
 
 HOST = "127.0.0.1"
 PORT = 9096
+
 
 def test_calculator(a, b, expected):
 
@@ -185,11 +190,14 @@ def test_calculator(a, b, expected):
 
         s.settimeout(5)
 
+        # Send two integers
         s.sendall(f"{a} {b}".encode())
 
         response = b""
 
+        # Receive response until Division line arrives
         while b"Division:" not in response:
+
             chunk = s.recv(1024)
 
             if not chunk:
@@ -201,12 +209,14 @@ def test_calculator(a, b, expected):
 
         print(result)
 
+        # Validate expected results
         for value in expected:
+
             assert value in result, (
-                f"Expected '{value}', got:\n{result}"
+                f"Expected '{value}', got:\\n{result}"
             )
 
-        print("TEST PASSED\n")
+        print("TEST PASSED\\n")
 
 
 # Test 1: Normal arithmetic
@@ -217,6 +227,7 @@ test_calculator(20, 10, [
     "Division: 2.00"
 ])
 
+
 # Test 2: Larger integers
 test_calculator(100, 25, [
     "Addition: 125",
@@ -224,6 +235,7 @@ test_calculator(100, 25, [
     "Multiplication: 2500",
     "Division: 4.00"
 ])
+
 
 # Test 3: Division by zero
 test_calculator(10, 0, [
@@ -233,6 +245,7 @@ test_calculator(10, 0, [
     "Undefined (division by zero)"
 ])
 
+
 # Test 4: Negative integers
 test_calculator(-20, 5, [
     "Addition: -15",
@@ -241,13 +254,15 @@ test_calculator(-20, 5, [
     "Division: -4.00"
 ])
 
+
 print("ALL INTEGRATION TESTS PASSED")
+
 PY
                 '''
             }
         }
 
-        // 6. Verify application
+        // 6. Application status
         stage('Application Status') {
             steps {
                 echo 'Checking application status'
@@ -258,9 +273,11 @@ PY
                     PID=$(cat "$PID_FILE")
 
                     if kill -0 "$PID" 2>/dev/null; then
+
                         echo "Application is running"
                         echo "PID: $PID"
                         echo "Port: $APP_PORT"
+
                     else
                         echo "Application is not running"
                         exit 1
@@ -286,7 +303,7 @@ PY
 
                         kill -TERM "$PID" 2>/dev/null || true
 
-                        # Wait for graceful shutdown
+                        # Wait for process termination
                         for i in $(seq 1 5); do
 
                             if ! kill -0 "$PID" 2>/dev/null; then
@@ -296,12 +313,13 @@ PY
                             sleep 1
                         done
 
-                        # Force kill if necessary
+                        # Force stop if still running
                         if kill -0 "$PID" 2>/dev/null; then
+                            echo "Sending SIGKILL"
                             kill -KILL "$PID" 2>/dev/null || true
                         fi
 
-                        echo "Application stopped"
+                        echo "Application cleanup completed"
                     fi
 
                     rm -f "$PID_FILE"
