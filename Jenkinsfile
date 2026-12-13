@@ -54,7 +54,7 @@ pipeline {
                     set -eu
 
                     gcc -Wall -Wextra -Werror -g \
-                        .c \
+                        server.c \
                         -o  \
                         -pthread
 
