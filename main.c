@@ -7,7 +7,7 @@
 #include <arpa/inet.h>
 #include <sys/socket.h>
 
-#define PORT 8080
+#define PORT 9096
 #define BUFFER_SIZE 1024
 
 // Structure to pass client information to thread
