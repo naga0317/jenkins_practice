@@ -41,7 +41,6 @@ pipeline {
 
                     gcc --version
                     python3 --version
-
                     test -f main.c
 
                     echo "Dependencies checked successfully"
@@ -62,50 +61,80 @@ pipeline {
 
                     echo "Build successful"
 
-                    ls -lh server
+                    ls -lh main
                 '''
             }
         }
 
-        // 4. Start application
+        // 4. Check port and start application
         stage('Start Application') {
             steps {
-                echo "Starting server on port ${APP_PORT}"
+                echo "Starting TCP server on port ${APP_PORT}"
 
                 sh '''
                     set -eu
 
                     echo "Checking port $APP_PORT..."
 
-                    python3 - <<'PY'
-import socket
-import sys
+                    # Find existing processes using the port
+                    PIDS=$(sudo /usr/bin/fuser \
+                        -n tcp "$APP_PORT" 2>/dev/null || true)
 
-port = 9096
+                    if [ -n "$PIDS" ]; then
 
-s = socket.socket()
-s.settimeout(1)
-result = s.connect_ex(("127.0.0.1", port))
-s.close()
+                        echo "Port $APP_PORT is already occupied"
+                        echo "Existing process IDs: $PIDS"
 
-if result == 0:
-    print(f"ERROR: Port {port} is already in use")
-    sys.exit(1)
+                        # Terminate existing process
+                        sudo /usr/bin/fuser \
+                            -k -TERM -n tcp "$APP_PORT" || true
 
-print(f"Port {port} is available")
-PY
+                        # Wait for port to become free
+                        for i in $(seq 1 10); do
+
+                            if ! sudo /usr/bin/fuser \
+                                -n tcp "$APP_PORT" >/dev/null 2>&1; then
+                                break
+                            fi
+
+                            sleep 1
+                        done
+
+                        # Force kill if still occupied
+                        if sudo /usr/bin/fuser \
+                            -n tcp "$APP_PORT" >/dev/null 2>&1; then
+
+                            echo "Sending SIGKILL"
+
+                            sudo /usr/bin/fuser \
+                                -k -KILL -n tcp "$APP_PORT"
+                        fi
+
+                    else
+                        echo "Port $APP_PORT is available"
+                    fi
+
+                    # Final port availability check
+                    if sudo /usr/bin/fuser \
+                        -n tcp "$APP_PORT" >/dev/null 2>&1; then
+
+                        echo "ERROR: Port is still occupied"
+                        exit 1
+                    fi
+
+                    echo "Port is free"
 
                     # Start application in background
-                    ./main &
+                    ./$APP_NAME &
 
                     echo $! > "$PID_FILE"
 
-                    echo "Server PID: $(cat "$PID_FILE")"
+                    PID=$(cat "$PID_FILE")
 
-                    # Wait for server startup
+                    echo "Server PID: $PID"
+
+                    # Wait until server is ready
                     for i in $(seq 1 15); do
-
-                        PID=$(cat "$PID_FILE")
 
                         if ! kill -0 "$PID" 2>/dev/null; then
                             echo "Server process exited unexpectedly"
@@ -120,6 +149,7 @@ result = s.connect_ex(('127.0.0.1', 9096))
 s.close()
 raise SystemExit(0 if result == 0 else 1)
 "; then
+
                             echo "TCP server started successfully"
                             exit 0
                         fi
@@ -217,10 +247,10 @@ PY
             }
         }
 
-        // 6. Application status
+        // 6. Verify application
         stage('Application Status') {
             steps {
-                echo 'Verifying application process'
+                echo 'Checking application status'
 
                 sh '''
                     set -eu
@@ -252,7 +282,9 @@ PY
 
                     if kill -0 "$PID" 2>/dev/null; then
 
-                        kill "$PID"
+                        echo "Stopping application PID: $PID"
+
+                        kill -TERM "$PID" 2>/dev/null || true
 
                         # Wait for graceful shutdown
                         for i in $(seq 1 5); do
@@ -264,9 +296,9 @@ PY
                             sleep 1
                         done
 
-                        # Force stop if required
+                        # Force kill if necessary
                         if kill -0 "$PID" 2>/dev/null; then
-                            kill -9 "$PID" 2>/dev/null || true
+                            kill -KILL "$PID" 2>/dev/null || true
                         fi
 
                         echo "Application stopped"
